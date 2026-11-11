@@ -80,6 +80,7 @@ Maaş verileri yalnızca cihazda saklanır; GitHub eşitlemesine ve mesai yedeğ
 - PDF / yazdırma
 - Ayarlar → Veri Yönetimi bölümünde **Veri İndir**, **Yedek İndir** ve **Yedek Yükle**
 - Verileri, fotoğraf ve belgeleri GitHub ile eşitleme
+- GitHub bağlandıktan sonra her kayıt/silme/ayar değişikliğinden ~5 saniye sonra veriler otomatik yedeklenir (GitHub’daki veri farklıysa durur, **Şimdi Eşitle** kullanılır)
 
 Fotoğraf ve belge dosyalarının kendisi JSON yedeğine eklenmez; GitHub eşitlemesiyle saklanabilir.
 

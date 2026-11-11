@@ -757,6 +757,7 @@ let suppressUpdatedAt=false;
 function saveState(){
   if(!suppressUpdatedAt){ if(!state.meta)state.meta={}; state.meta.updatedAt=new Date().toISOString(); }
   try{localStorage.setItem(LS_KEY,JSON.stringify(state));}catch(e){memoryFallback=JSON.parse(JSON.stringify(state));}
+  if(!suppressUpdatedAt&&typeof scheduleAutoPush==="function") scheduleAutoPush();
   renderAll(false);
 }
 
@@ -2631,6 +2632,51 @@ $("disconnectSyncBtn").onclick=()=>{
   setSyncStatus("Bağlantı kaldırıldı.");
   toast("GitHub bağlantısı kaldırıldı");
 };
+/* ========== OTOMATİK YEDEKLEME (GitHub) ========== */
+let autoPushTimer=null, autoPushBusy=false, autoPushAgain=false, autoPushMute=false, autoDirty=false;
+function scheduleAutoPush(){
+  if(autoPushMute) return;
+  const c=loadSyncConfig();
+  if(!c.owner||!c.repo||!c.token||!c.lastSha) return;
+  autoDirty=true;
+  clearTimeout(autoPushTimer);
+  autoPushTimer=setTimeout(runAutoPush,5000);
+}
+async function runAutoPush(){
+  clearTimeout(autoPushTimer);
+  if(!autoDirty) return;
+  if(autoPushBusy){autoPushAgain=true;return;}
+  if(navigator.onLine===false) return;
+  let cfg=loadSyncConfig();
+  if(!cfg.owner||!cfg.repo||!cfg.token||!cfg.lastSha) return;
+  autoPushBusy=true;
+  try{
+    if(entryValues().some(e=>(e.attachments||[]).some(a=>!a.remotePath))){
+      autoPushMute=true;
+      try{await syncAttachmentsWithGithub(cfg);}catch(e){console.warn("Otomatik ek yükleme",e);}
+      finally{autoPushMute=false;}
+    }
+    const existing=await ghGetFile(cfg);
+    if(existing&&existing.sha!==cfg.lastSha){
+      autoDirty=false;
+      setSyncStatus("Otomatik yedek durdu: GitHub’daki veri farklı. Ayarlar’dan Şimdi Eşitle’yi kullanın.");
+      return;
+    }
+    const payload=buildSyncPayload(cfg);
+    const put=await ghPutTextFile(cfg,cfg.path,JSON.stringify(payload,null,2),"Mesai Takip otomatik yedek "+payload.exportedAt+" ("+(cfg.device||"cihaz")+")");
+    cfg=loadSyncConfig(); cfg.lastSyncAt=new Date().toISOString(); cfg.lastSha=put.sha; cfg.lastDirection="Otomatik yedeklendi"; saveSyncConfig(cfg);
+    autoDirty=false;
+    if((state.meta?.updatedAt||"")>payload.exportedAt) autoPushAgain=true;
+    setSyncStatus("Otomatik yedeklendi: "+new Date().toLocaleString("tr-TR"));
+  }catch(e){
+    setSyncStatus("Otomatik yedek hatası: "+e.message+" (sonra yeniden denenecek)");
+  }finally{
+    autoPushBusy=false;
+    if(autoPushAgain){autoPushAgain=false;autoDirty=true;scheduleAutoPush();}
+  }
+}
+window.addEventListener("online",()=>{if(autoDirty)scheduleAutoPush();});
+document.addEventListener("visibilitychange",()=>{if(autoDirty){if(document.hidden)runAutoPush();else scheduleAutoPush();}});
 async function maybeAutoPull(){const cfg=loadSyncConfig(); if(cfg.autoPull&&cfg.owner&&cfg.repo) pullFromRemote(true);}
 
 /* ========== VERİLERİ TEMİZLE ========== */

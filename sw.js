@@ -1,4 +1,4 @@
-const CACHE_NAME = "mesai-takip-v16";
+const CACHE_NAME = "mesai-takip-v17";
 const ASSETS = [
   "./",
   "./index.html",
