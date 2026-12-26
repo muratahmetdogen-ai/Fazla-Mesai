@@ -11448,8 +11448,9 @@ body.locked .fab {
           bodyHtml = '<span class="cal-pill under">' + esc(lbl) + "</span>";
           ariaDesc = "Net " + fmtMin(info.net) + ", eksik " + lbl;
         } else if (info.bankUsed > 0) {
-          bodyHtml = checkSvg;
-          ariaDesc = "Tamamlandı (saatlik izin +" + fmtMin(info.bankUsed) + ")";
+          const lbl = "-" + fmtMin(info.bankUsed);
+          bodyHtml = '<span class="cal-mid-icon" aria-hidden="true">⏳</span><span class="cal-pill bank">' + esc(lbl) + "</span>";
+          ariaDesc = "Tamamlandı (saatlik izin " + lbl + ")";
         } else {
           bodyHtml = checkSvg;
           ariaDesc = "Tamamlandı (" + fmtMin(info.net) + ")";
