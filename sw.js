@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "mesai-takip-v21";
+const CACHE_NAME = "mesai-takip-v24";
 const ASSETS = [
   "./",
   "./index.html",
@@ -39,7 +39,8 @@ async function fetchNetworkFirst(request, fallbackUrl) {
   const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
   const timer = ctrl ? setTimeout(() => ctrl.abort(), 4500) : null;
   try {
-    const response = await fetch(request, ctrl ? { signal: ctrl.signal } : undefined);
+    const opts = ctrl ? { signal: ctrl.signal, cache: "no-cache" } : { cache: "no-cache" };
+    const response = await fetch(request, opts);
     if (response && response.status === 200) {
       const copy = response.clone();
       const cleanUrl = new URL(request.url);
