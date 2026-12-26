@@ -41,7 +41,7 @@ Uygulamada canlı kronometre yoktur. Her işlem için başlangıç ve bitiş saa
 
 Fazla mesai değerleri yeşil ve **+** ile, eksik mesai değerleri kırmızı ve **−** ile gösterilir. Fazla mesai daha sonra saatlik izin olarak kullanılabilir: **1 saat fazla mesai = 1 saat izin**.
 
-Varsayılan olarak fazla mesailer ay içinde kullanılmalıdır. Ayın son 14 gününde yapılan fazla mesailer, sonraki ayın 7. gününe kadar kullanılabilir. Bu süreler Ayarlar bölümünden değiştirilebilir.
+Varsayılan olarak fazla mesai ve eksik saatler yalnızca ilgili ayı kapsar ve ay sonunda otomatik sıfırlanır. Nadir durumlarda bir kaydın sonraki aya aktarılması gerektiğinde, gün kaydı ekranındaki **Sonraki aya devret** kutucuğu işaretlenerek o kayda ait fazla veya eksik süre bir sonraki ayın sonuna kadar geçerli tutulabilir.
 
 ## İzinler
 
@@ -76,11 +76,10 @@ Maaş verileri yalnızca cihazda saklanır; GitHub eşitlemesine ve mesai yedeğ
 ## Rapor ve yedek
 
 - Aylık, yıllık ve toplam fazla/eksik mesai istatistikleri
-- Excel (CSV) raporu
-- PDF / yazdırma
-- Ayarlar → Veri Yönetimi bölümünde **Veri İndir**, **Yedek İndir** ve **Yedek Yükle**
-- Verileri, fotoğraf ve belgeleri GitHub ile eşitleme
-- GitHub bağlandıktan sonra her kayıt/silme/ayar değişikliğinden ~5 saniye sonra veriler otomatik yedeklenir (GitHub’daki veri farklıysa durur, **Şimdi Eşitle** kullanılır)
+- Excel (CSV) raporu, PDF / yazdırma ve GitHub’a rapor yükleme (CSV + Markdown özet)
+- Ayarlar → GitHub Eşitleme ve Yedekleme bölümünde **JSON Yedek İndir**, **Yedek Yükle** ve **CSV İçe Aktar**
+- Verileri, fotoğraf ve belgeleri GitHub ile güvenli (SHA çakışma korumalı) eşitleme
+- GitHub bağlandıktan sonra her kayıt/silme/ayar değişikliğinden ~5 saniye sonra veriler otomatik yedeklenir (GitHub’daki veri farklıysa durur, **Eşitle** kullanılır)
 
 Fotoğraf ve belge dosyalarının kendisi JSON yedeğine eklenmez; GitHub eşitlemesiyle saklanabilir.
 
@@ -99,11 +98,16 @@ Uygulamayı kalıcı olarak kullanmak için dosyaları HTTPS adresinde yayınlay
 
 ## Dosyalar
 
-- `index.html` — Uygulamanın tamamı
+- `index.html` — Uygulama arayüz yapısı ve erişilebilirlik iskeleti
+- `css/app.css` — Açık/koyu tema destekli modern tasarım sistemi
+- `js/core.js` — Çalışma programı, mola, fazla mesai, izin ve dışa aktarma motoru
+- `js/security-sync.js` — PIN/2FA/WebAuthn kilidi, Maaş & Tazminat, IndexedDB ekleri ve GitHub eşitleme
+- `js/ui.js` — Ekran görünümleri, grafikler, modallar ve olay yönetimi
 - `manifest.webmanifest` — Telefona kurulum bilgileri
-- `sw.js` — İnternetsiz çalışma
+- `sw.js` — Çevrimdışı çalışma ve önbellek yönetimi
 - `icon-192.png`, `icon-512.png` — Uygulama simgeleri
+- `tests/core.test.js` — Hesaplama motoru birim testleri (`node --test tests/core.test.js`)
 
 ## Resmi tatiller
 
-Ulusal bayramlar her yıl otomatik eklenir. Dini bayram ve arife günleri 2025–2026 için tanımlıdır. Başka yıllar için ilgili gün takvimden **Resmi Tatil** olarak işaretlenebilir.
+Ulusal bayramlar her yıl otomatik eklenir. Dini bayram ve arife günleri Diyanet takvimine göre **2024–2035** yılları için tanımlıdır. Başka yıllar için ilgili gün takvimden **Resmi Tatil** olarak işaretlenebilir.
