@@ -3036,12 +3036,8 @@ body.locked .fab {
           <p class="small muted" style="line-height:1.6">Bugün işten ayrılma/çıkarılma varsayımıyla tahmini hesap yapılır. Kıdem için en az 1 yıl gerekir; ihbar, bildirim süresi kullandırılmazsa esas alınır.</p>
           <div class="form-grid">
             <div class="field">
-              <label for="compGross">Son Aylık Brüt Maaş (₺)</label>
-              <input type="number" id="compGross" min="0" step="0.01" inputmode="decimal">
-            </div>
-            <div class="field">
-              <label for="compBenefitsGross">Düzenli Yan Hakların Aylık Brüt Karşılığı (₺)</label>
-              <input type="number" id="compBenefitsGross" min="0" step="0.01" inputmode="decimal">
+              <label for="compGross">Son Aylık Brüt Maaş (₺) · otomatik</label>
+              <input type="number" id="compGross" readonly tabindex="-1">
             </div>
             <div class="field">
               <label for="compCeiling">Kıdem Tavanı (₺)</label>
@@ -3054,6 +3050,15 @@ body.locked .fab {
           <div class="previewbox" id="compCeilingStatus"></div>
           <div id="compensationResults" style="margin-top:10px"></div>
           <p class="tiny muted" style="line-height:1.6">Bu sonuç bilgilendirme amaçlı tahmindir. Kesin tutar; ayrılma nedeni, giydirilmiş brüt ücret, bordro, vergi ve SGK durumuna göre değişir.</p>
+          <div class="previewbox" id="salaryBackupBox" style="margin-top:12px">
+            <b>Maaş Yedeği</b>
+            <p class="tiny muted" style="line-height:1.6;margin:6px 0 10px">Maaş kayıtları, gelecek haklar ve tazminat ayarları yalnızca bu cihazda tutulur; GitHub eşitlemesine girmez. Dosyayı kendiniz saklayın. İsterseniz şifreli indirebilirsiniz. Yeni cihazda önce mesai verisini çekin, sonra maaş yedeğini yükleyin.</p>
+            <div class="form-grid">
+              <div class="field"><button class="btn soft block" id="salaryBackupExportBtn" type="button">⬇️ Maaş Yedeği İndir</button></div>
+              <div class="field"><button class="btn soft block" id="salaryBackupImportBtn" type="button">⬆️ Maaş Yedeği Yükle</button></div>
+            </div>
+            <input type="file" id="salaryBackupFile" accept="application/json,.json" class="hide">
+          </div>
         </div>
       </div>
     </section>
@@ -8831,6 +8836,95 @@ body.locked .fab {
     lockSalary(false);
   }
 
+  /* ===== MAAŞ YEDEĞİ ===== */
+  function b64FromBytes(buf) {
+    const b = new Uint8Array(buf);
+    let s = "";
+    for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
+  function bytesFromB64(t) {
+    const s = atob(t);
+    const b = new Uint8Array(s.length);
+    for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);
+    return b;
+  }
+  async function salaryBackupKey(pass, salt, iter) {
+    const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveKey"]);
+    return crypto.subtle.deriveKey(
+      { name: "PBKDF2", salt, iterations: iter, hash: "SHA-256" },
+      base,
+      { name: "AES-GCM", length: 256 },
+      false,
+      ["encrypt", "decrypt"]
+    );
+  }
+  async function exportSalaryBackup() {
+    const pass = prompt("Yedek şifresi (boş bırakırsanız şifresiz indirilir). Şifreyi unutursanız yedek açılamaz:");
+    if (pass === null) return;
+    const data = {
+      records: salaryData.records,
+      futureRights: salaryData.futureRights,
+      compensation: salaryData.compensation
+    };
+    const exportedAt = new Date().toISOString();
+    let out;
+    try {
+      if (pass) {
+        if (!(window.crypto && crypto.subtle)) {
+          alert("Bu tarayıcı şifrelemeyi desteklemiyor. Şifresiz indirmek için şifreyi boş bırakın.");
+          return;
+        }
+        const iter = 200000;
+        const salt = crypto.getRandomValues(new Uint8Array(16));
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const key = await salaryBackupKey(pass, salt, iter);
+        const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(JSON.stringify(data)));
+        out = { app: "MesaiTakipMaas", version: 1, encrypted: true, exportedAt, iter, salt: b64FromBytes(salt), iv: b64FromBytes(iv), data: b64FromBytes(ct) };
+      } else {
+        out = { app: "MesaiTakipMaas", version: 1, encrypted: false, exportedAt, data };
+      }
+      const blob = new Blob([JSON.stringify(out)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "mesai-takip-maas-" + exportedAt.slice(0, 10) + ".json";
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+    } catch (e) {
+      alert("Yedek oluşturulamadı: " + (e && e.message ? e.message : e));
+    }
+  }
+  async function importSalaryBackup(file) {
+    let obj;
+    try { obj = JSON.parse(await file.text()); } catch (_) { alert("Dosya okunamadı."); return; }
+    if (!obj || obj.app !== "MesaiTakipMaas") { alert("Bu bir Mesai Takip maaş yedeği değil."); return; }
+    let data = obj.data;
+    if (obj.encrypted) {
+      const pass = prompt("Yedek şifresi:");
+      if (pass === null) return;
+      try {
+        const key = await salaryBackupKey(pass, bytesFromB64(obj.salt), Number(obj.iter) || 200000);
+        const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytesFromB64(obj.iv) }, key, bytesFromB64(obj.data));
+        data = JSON.parse(new TextDecoder().decode(pt));
+      } catch (_) {
+        alert("Şifre yanlış veya dosya bozuk.");
+        return;
+      }
+    }
+    if (!data || !Array.isArray(data.records)) { alert("Yedek içeriği geçersiz."); return; }
+    if (!confirm("Mevcut maaş verileri yedekteki ile değiştirilecek. Devam edilsin mi?")) return;
+    salaryData = {
+      records: data.records,
+      futureRights: Array.isArray(data.futureRights) ? data.futureRights : [],
+      compensation: data.compensation && typeof data.compensation === "object" && !Array.isArray(data.compensation) ? data.compensation : {},
+      ceilingCache: null
+    };
+    saveSalaryData(false);
+    renderSalary();
+    alert("Maaş yedeği yüklendi.");
+  }
+
   function deleteSalaryWorkplaceData(workplaceId) {
     if (!workplaceId) return;
     salaryData.records = salaryData.records.filter((r) => r.workplaceId !== workplaceId);
@@ -9441,8 +9535,8 @@ body.locked .fab {
     const info = employmentInfo(wpId);
     const settings = compensationSettings(wpId);
     const latest = latestSalaryRecord(wpId);
-    const gross = Number(settings.grossOverride || 0) > 0 ? Number(settings.grossOverride) : Number(latest ? latest.grossSalary || 0 : 0);
-    const benefits = Number(settings.regularGrossBenefits || 0);
+    const gross = Number(latest ? latest.grossSalary || 0 : 0);
+    const benefits = 0;
     const monthlyDressed = gross + benefits;
     const ceiling = currentCeilingInfo(wpId);
     const serviceDays = info ? Math.max(0, info.elapsedDays) : 0;
@@ -9487,13 +9581,8 @@ body.locked .fab {
     const settings = compensationSettings(wpId);
     const latest = latestSalaryRecord(wpId);
     const ceiling = currentCeilingInfo(wpId);
+    if ($("compGross")) $("compGross").value = latest ? latest.grossSalary : "";
     if (fillInputs) {
-      if ($("compGross") && document.activeElement !== $("compGross")) {
-        $("compGross").value = Number(settings.grossOverride || 0) > 0 ? settings.grossOverride : (latest ? latest.grossSalary : "");
-      }
-      if ($("compBenefitsGross") && document.activeElement !== $("compBenefitsGross")) {
-        $("compBenefitsGross").value = settings.regularGrossBenefits || "";
-      }
       if ($("compCeiling") && document.activeElement !== $("compCeiling")) {
         $("compCeiling").value = ceiling.amount || "";
       }
@@ -9523,7 +9612,7 @@ body.locked .fab {
     const capNote = c.monthlyDressed > Number(c.ceiling.amount || 0) ? "Tavan uygulandı" : "Tavanın altında";
     resBox.innerHTML =
       '<div class="statline"><span>Çalışma süresi</span><b>' + esc(employmentDurationText(c.info)) + " (" + esc(c.serviceDays.toLocaleString("tr-TR")) + " gün)</b></div>" +
-      '<div class="statline"><span>Giydirilmiş aylık brüt</span><b class="money">' + esc(fmtMoney(c.monthlyDressed)) + "</b></div>" +
+      '<div class="statline"><span>Aylık brüt maaş (son kayıt' + (c.latest && c.latest.month ? ": " + esc(String(c.latest.month)) : "") + ')</span><b class="money">' + esc(fmtMoney(c.monthlyDressed)) + "</b></div>" +
       '<div class="statline"><span>Kıdem hesabına esas tutar</span><b class="money">' + esc(fmtMoney(c.severanceBasis)) + ' <span class="tiny muted">(' + esc(capNote) + ")</span></b></div>" +
       '<div class="statline"><span>İhbar Tazminatı (' + esc(String(c.noticeDays)) + ' gün, brüt)</span><b class="money">' + esc(fmtMoney(c.noticeGross)) + "</b></div>" +
       '<div class="statline"><span>Kıdem Tazminatı (brüt)</span><b class="money">' + esc(fmtMoney(c.severanceGross)) + "</b></div>" +
@@ -10438,20 +10527,14 @@ body.locked .fab {
       });
     }
     if ($("salaryYearFilter")) $("salaryYearFilter").addEventListener("change", renderSalaryRecords);
-    if ($("compGross")) {
-      $("compGross").addEventListener("input", () => {
-        const s = compensationSettings(activeWorkplaceId());
-        s.grossOverride = moneyInputValue("compGross") || "";
-        saveSalaryData(false);
-        renderCompensation(false);
-      });
-    }
-    if ($("compBenefitsGross")) {
-      $("compBenefitsGross").addEventListener("input", () => {
-        const s = compensationSettings(activeWorkplaceId());
-        s.regularGrossBenefits = moneyInputValue("compBenefitsGross");
-        saveSalaryData(false);
-        renderCompensation(false);
+    /* ===== MAAŞ YEDEĞİ (yalnızca cihaz; GitHub'a gitmez) ===== */
+    if ($("salaryBackupExportBtn")) $("salaryBackupExportBtn").addEventListener("click", () => exportSalaryBackup());
+    if ($("salaryBackupImportBtn")) $("salaryBackupImportBtn").addEventListener("click", () => $("salaryBackupFile").click());
+    if ($("salaryBackupFile")) {
+      $("salaryBackupFile").addEventListener("change", (e) => {
+        const f = e.target.files && e.target.files[0];
+        e.target.value = "";
+        if (f) importSalaryBackup(f);
       });
     }
     if ($("compCeiling")) {
