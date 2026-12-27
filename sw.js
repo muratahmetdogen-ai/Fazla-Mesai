@@ -1,13 +1,9 @@
 "use strict";
 
-const CACHE_NAME = "mesai-takip-v24";
+const CACHE_NAME = "mesai-takip-v25";
 const ASSETS = [
   "./",
   "./index.html",
-  "./css/app.css",
-  "./js/core.js",
-  "./js/security-sync.js",
-  "./js/ui.js",
   "./manifest.webmanifest",
   "./icon-192.png",
   "./icon-512.png"
